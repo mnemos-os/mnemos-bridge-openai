@@ -273,6 +273,53 @@ async def test_handle_tool_call_does_not_mark_success_with_nested_error_field() 
     assert message["content"] == producer_payload
 
 
+@pytest.mark.parametrize("bad_arguments", ['{"query": ', "[1, 2, 3]", '"just a string"'])
+@pytest.mark.asyncio
+async def test_handle_tool_call_malformed_arguments_returns_error_message_without_mcp(
+    bad_arguments: str,
+) -> None:
+    client = FakeMcpClient()
+    adapter = MnemosOpenAIAdapter(
+        client,
+        dispatcher=False,
+        result_renderer=FakeResultRenderer(),
+        allowed_tools=["search_memories"],
+    )
+    tool_call = FakeToolCall(
+        id="call_123",
+        function=FakeFunction(name="search_memories", arguments=bad_arguments),
+    )
+
+    message = await adapter.handle_tool_call(tool_call)
+
+    assert client.calls == []
+    assert message["role"] == "tool"
+    assert message["tool_call_id"] == "call_123"
+    payload = json.loads(message["content"])
+    assert payload["is_error"] is True
+    assert payload["error"].startswith("invalid arguments: ")
+
+
+@pytest.mark.asyncio
+async def test_handle_tool_call_disallowed_tool_still_raises() -> None:
+    client = FakeMcpClient()
+    adapter = MnemosOpenAIAdapter(
+        client,
+        dispatcher=False,
+        result_renderer=FakeResultRenderer(),
+        allowed_tools=["search_memories"],
+    )
+    tool_call = FakeToolCall(
+        id="call_123",
+        function=FakeFunction(name="delete_memory", arguments="{}"),
+    )
+
+    with pytest.raises(ValueError, match="not in this adapter's allowed-tool set"):
+        await adapter.handle_tool_call(tool_call)
+
+    assert client.calls == []
+
+
 @pytest.mark.asyncio
 async def test_handle_tool_call_does_not_mark_success_with_null_error() -> None:
     producer_payload = '{"success":true,"error":null,"id":"m1"}'
