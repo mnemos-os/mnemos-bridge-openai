@@ -274,6 +274,30 @@ async def test_handle_tool_call_does_not_mark_success_with_nested_error_field() 
 
 
 @pytest.mark.asyncio
+async def test_handle_tool_call_does_not_mark_success_with_null_error() -> None:
+    producer_payload = '{"success":true,"error":null,"id":"m1"}'
+
+    class ProducerShapedClient(FakeMcpClient):
+        async def call_tool(self, name: str, arguments: dict[str, Any]) -> FakeStructuredToolResult:
+            return FakeStructuredToolResult(
+                content=[FakeTextContent(type="text", text=producer_payload)],
+                is_error=False,
+            )
+
+    adapter = MnemosOpenAIAdapter(
+        ProducerShapedClient(),
+        dispatcher=False,
+        result_renderer=FakeStructuredResultRenderer(),
+        allowed_tools=["search_memories"],
+    )
+    tool_call = FakeToolCall(id="call_123", function=FakeFunction(name="search_memories", arguments="{}"))
+
+    message = await adapter.handle_tool_call(tool_call)
+
+    assert message["content"] == producer_payload
+
+
+@pytest.mark.asyncio
 async def test_handle_tool_call_stream_emits_custom_event_with_tool_message() -> None:
     client = FakeMcpClient()
     adapter = MnemosOpenAIAdapter(

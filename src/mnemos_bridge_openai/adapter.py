@@ -13,7 +13,8 @@ if TYPE_CHECKING:
 
 try:  # pragma: no cover - exercised by integration tests when the core package is installed.
     from mnemos_bridge_core import AuthResolver, Dispatcher, McpClient, ResultRenderer, SchemaTranslator
-except ModuleNotFoundError as exc:  # pragma: no cover - offline tests monkeypatch these names.
+    from mnemos_bridge_core import is_error_envelope as _core_is_error_envelope
+except ImportError as exc:  # pragma: no cover - offline tests monkeypatch these names.
     if exc.name != "mnemos_bridge_core":
         raise
     AuthResolver = None  # type: ignore[assignment]
@@ -21,6 +22,7 @@ except ModuleNotFoundError as exc:  # pragma: no cover - offline tests monkeypat
     McpClient = None  # type: ignore[assignment]
     ResultRenderer = None  # type: ignore[assignment]
     SchemaTranslator = None  # type: ignore[assignment]
+    _core_is_error_envelope = None  # type: ignore[assignment]
 
 
 class MnemosOpenAIAdapter:
@@ -596,6 +598,7 @@ def _result_reports_error(result: Any) -> bool:
     if bool(_shape_get(result, "is_error", default=False)) or bool(_shape_get(result, "isError", default=False)):
         return True
 
+    checker = _core_is_error_envelope if _core_is_error_envelope is not None else is_error_envelope
     content = _shape_get(result, "content")
     items = content if isinstance(content, (list, tuple)) else [content]
     for item in items:
@@ -606,9 +609,23 @@ def _result_reports_error(result: Any) -> bool:
             payload = json.loads(text)
         except (json.JSONDecodeError, TypeError):
             continue
-        if isinstance(payload, Mapping) and (payload.get("success") is False or "error" in payload):
+        if isinstance(payload, Mapping) and checker(payload):
             return True
     return False
+
+
+def is_error_envelope(payload: Any) -> bool:
+    """Shared MNEMOS error-envelope check (Form A), mirroring mnemos-bridge-core.
+
+    Form A: ``success is False``, or a truthy ``error`` with ``success``
+    not ``True``. A payload such as ``{"success": true, "error": null}``
+    is a success, not a failure.
+    """
+    if not isinstance(payload, Mapping):
+        return False
+    if payload.get("success") is False:
+        return True
+    return bool(payload.get("error")) and payload.get("success") is not True
 
 
 def _normalize_tool_message(rendered: Any, tool_call_id: str) -> dict[str, str]:
