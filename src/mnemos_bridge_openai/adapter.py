@@ -122,7 +122,18 @@ class MnemosOpenAIAdapter:
         name = str(name)
         self._check_tool_allowed(name)
 
-        arguments = _parse_arguments(_shape_get(function, "arguments", default={}))
+        try:
+            arguments = _parse_arguments(_shape_get(function, "arguments", default={}))
+        except (ValueError, TypeError) as exc:
+            return {
+                "role": "tool",
+                "tool_call_id": tool_call_id,
+                "content": json.dumps(
+                    {"error": f"invalid arguments: {exc}", "is_error": True},
+                    ensure_ascii=True,
+                    separators=(",", ":"),
+                ),
+            }
         result = await self._dispatch_tool(name, arguments, tool_call)
         rendered = await self._render_result(result, tool_call_id)
         message = _normalize_tool_message(rendered, tool_call_id)
