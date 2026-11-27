@@ -8,7 +8,8 @@ This package connects a MNEMOS MCP HTTP/SSE endpoint to OpenAI Chat Completions 
 ## Install
 
 ```bash
-uv pip install mnemos-bridge-openai
+uv pip install mnemos-bridge-openai            # adapter only
+pip install 'mnemos-bridge-openai[openai]'   # plus the vendor SDK
 ```
 
 For local development before `mnemos-bridge-core` is published on PyPI:

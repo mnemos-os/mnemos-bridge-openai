@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0] — 2026-11-27
+
+### Changed
+
+- The vendor SDK (`openai>=1.50`) is now an optional extra: `pip install 'mnemos-bridge-openai[openai]'`. The bridge no longer installs the SDK's dependency stack by default.
+
+
 ## 0.1.0
 
 - Initial release of `mnemos-bridge-openai`.
